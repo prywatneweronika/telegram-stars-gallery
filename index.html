@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Galeria Premium</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    body { margin: 0; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #121212; color: #ffffff; }
+    h1 { font-size: 20px; text-align: center; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+    .card { background: #1e1e1e; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 4px 10px rgba(0,0,0,0.3); position: relative; }
+    .img-container { position: relative; width: 100%; padding-top: 133%; overflow: hidden; background: #2a2a2a; }
+    .img-container img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: filter 0.3s ease; }
+    .img-container.locked img { filter: blur(16px) brightness(0.5); }
+    .img-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; background: rgba(0,0,0,0.2); }
+    .lock-icon { font-size: 32px; }
+    .card-info { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .title { font-size: 14px; font-weight: 600; }
+    .btn { background: #0088cc; color: #fff; border: none; padding: 10px; border-radius: 8px; font-weight: bold; cursor: pointer; display: flex; justify-content: center; }
+    .watermark { position: absolute; bottom: 8px; right: 8px; font-size: 10px; color: rgba(255,255,255,0.5); pointer-events: none; }
+  </style>
+</head>
+<body>
+  <h1>✨ Galeria Premium</h1>
+  <div class="grid" id="gallery"></div>
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    const photos = [
+      { id: 'photo1', title: 'Sesja #1', stars: 50, url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500' },
+      { id: 'photo2', title: 'Sesja #2', stars: 100, url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500' }
+    ];
+    function renderGallery() {
+      const container = document.getElementById('gallery');
+      container.innerHTML = '';
+      photos.forEach(photo => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const unlocked = localStorage.getItem('unlocked_' + photo.id) === 'true';
+        card.innerHTML = `
+          <div class="img-container ${unlocked ? '' : 'locked'}">
+            <img src="${photo.url}" alt="${photo.title}">
+            ${!unlocked ? `<div class="img-overlay"><span class="lock-icon">🔒</span></div>` : ''}
+            <span class="watermark">© Premium</span>
+          </div>
+          <div class="card-info">
+            <div class="title">${photo.title}</div>
+            ${unlocked ? `<div style="color: #4cd964; font-size: 12px; font-weight: bold; text-align: center;">✅ Odblokowano</div>` : `<button class="btn" onclick="buyPhoto('${photo.id}', '${photo.title}', ${photo.stars})">Odblokuj za ${photo.stars} ⭐️</button>`}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+    async function buyPhoto(id, title, stars) {
+      try {
+        const response = await fetch('/api/create-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, description: 'Dostęp do zdjęcia HD', payload: id, stars })
+        });
+        const data = await response.json();
+        if (data.invoiceUrl) {
+          tg.openInvoice(data.invoiceUrl, (status) => {
+            if (status === 'paid') {
+              localStorage.setItem('unlocked_' + id, 'true');
+              tg.showAlert('Dziękujemy! Zdjęcie odblokowane.');
+              renderGallery();
+            }
+          });
+        } else { tg.showAlert('Błąd: ' + (data.error || 'Spróbuj ponownie.')); }
+      } catch (err) { tg.showAlert('Błąd połączenia.'); }
+    }
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    renderGallery();
+  </script>
+</body>
+</html>
